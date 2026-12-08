@@ -24,6 +24,10 @@ class Settings(BaseSettings):
 
     jwt_expiration_seconds: int = 28800
 
+    jwt_cookie_secure: bool = True
+    jwt_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    jwt_cookie_path: str = "/"
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def split_cors_origins(cls, value: str | list[str]) -> list[str]:

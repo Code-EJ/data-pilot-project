@@ -48,3 +48,4 @@ Quando uma decisão muda, **não edite o ADR antigo para refletir a nova escolha
 | [0016](./0016-backup-pgdump-onedrive.md) | Backup: `pg_dump` diário enviado ao OneDrive em pastas datadas | Aceita |
 | [0017](./0017-testes-e-ci.md) | Testes onde o erro é caro, e CI mínima no PR | Aceita |
 | [0018](./0018-persistencia-ddd-com-sqlalchemy-e-alembic.md) | Persistência DDD com SQLAlchemy 2.x e Alembic | Aceita |
+| [0019](./0019-login-e-sessao-cookie-httponly.md) | Autenticação via Login e Sessão Stateless em Cookie HttpOnly | Aceita |

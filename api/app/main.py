@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.domain.exceptions import DomainException
 
+from app.api.controllers.auth_controller import router as auth_router
 from app.api.controllers.health_controller import router as health_router
 from app.infrastructure.config.settings import get_settings
 
@@ -88,3 +89,4 @@ async def domain_exception_handler(request: Request, exc: DomainException):
 
 
 app.include_router(health_router)
+app.include_router(auth_router)

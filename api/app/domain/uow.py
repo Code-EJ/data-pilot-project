@@ -1,10 +1,15 @@
 import abc
 
+from app.domain.repositories.user_repository import UserRepository
+
+
 class AbstractUnitOfWork(abc.ABC):
     """
     Classe base abstrata para o padrão Unit of Work.
     Gerencia os limites de transação para os casos de uso.
     """
+
+    users: UserRepository
 
     def __enter__(self):
         return self
