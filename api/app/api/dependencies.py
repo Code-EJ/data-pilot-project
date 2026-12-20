@@ -14,6 +14,7 @@ from app.infrastructure.repositories.in_memory_health_repository import (
     InMemoryHealthRepository,
 )
 from app.infrastructure.uow import SqlAlchemyUnitOfWork
+from app.application.services.current_user_service import CurrentUserService
 
 
 @lru_cache
@@ -31,6 +32,10 @@ def get_login_service(
 ) -> LoginService:
     return LoginService(uow=uow)
 
+def get_current_user_service(
+    uow: Annotated[AbstractUnitOfWork, Depends(get_uow)],
+) -> CurrentUserService:
+    return CurrentUserService(uow=uow)
 
 def current_user(request: Request) -> int:
     settings = get_settings()

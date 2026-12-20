@@ -14,3 +14,9 @@ class InMemoryUserRepository(UserRepository):
 
     def get_by_email(self, email: str) -> User | None:
         return self._users.get(email.strip().lower())
+
+    def get_by_id(self, user_id: int) -> User | None:
+        return next(
+            (user for user in self._users.values() if user.id == user_id),
+            None,
+        )
