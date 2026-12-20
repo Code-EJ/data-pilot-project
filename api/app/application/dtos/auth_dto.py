@@ -15,3 +15,8 @@ class LoginRequestDTO(BaseModel):
         if isinstance(value, str):
             return value.strip().lower()
         return value
+
+class CurrentUserResponseDTO(BaseModel):
+    id: int
+    name: str
+    email: EmailStr

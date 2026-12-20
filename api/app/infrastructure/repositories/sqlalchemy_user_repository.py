@@ -39,3 +39,24 @@ class SqlAlchemyUserRepository(UserRepository):
             password_hash=str(row["password_hash"]),
             created_at=row["created_at"],
         )
+
+    def get_by_id(self, user_id: int) -> User | None:
+        stmt = sa.select(
+            users_table.c.id,
+            users_table.c.name,
+            users_table.c.email,
+            users_table.c.password_hash,
+            users_table.c.created_at,
+        ).where(users_table.c.id == user_id)
+
+        row = self._session.execute(stmt).mappings().first()
+        if row is None:
+            return None
+
+        return User(
+            id=int(row["id"]),
+            name=str(row["name"]),
+            email=str(row["email"]),
+            password_hash=str(row["password_hash"]),
+            created_at=row["created_at"],
+        )

@@ -12,3 +12,9 @@ class InvalidCredentialsException(DomainException):
 
     def __init__(self, message: str = "Credenciais inválidas"):
         super().__init__(message=message, code="unauthorized", status_code=401)
+
+class UserNotFoundException(DomainException):
+    """Exceção lançada quando o usuário autenticado não é encontrado."""
+
+    def __init__(self, message: str = "Usuário não encontrado"):
+        super().__init__(message=message, code="unauthorized", status_code=401)

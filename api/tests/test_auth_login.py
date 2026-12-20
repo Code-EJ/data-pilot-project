@@ -14,8 +14,9 @@ from sqlalchemy.orm import sessionmaker
 from app.api.dependencies import current_user, get_uow
 from app.application.dtos.auth_dto import LoginRequestDTO
 from app.application.services.login_service import LoginService
+from app.application.services.current_user_service import CurrentUserService
 from app.domain.entities.user import User
-from app.domain.exceptions import InvalidCredentialsException
+from app.domain.exceptions import InvalidCredentialsException, UserNotFoundException
 from app.infrastructure.auth.jwt import create_access_token, decode_access_token
 from app.infrastructure.auth.password import (
     get_password_hash,
@@ -215,6 +216,27 @@ class TestLoginService:
         assert decode_access_token(token) == 15
         engine.dispose()
 
+class TestCurrentUserService:
+    def test_get_current_user_returns_user_data(
+        self, fake_uow: FakeUnitOfWork
+    ) -> None:
+        service = CurrentUserService(uow=fake_uow)
+
+        result = service.get_current_user(user_id=7)
+
+        assert result.id == 7
+        assert result.name == "Marina Alves"
+        assert result.email == "usuario.ativo@exemplo.com"
+        assert not hasattr(result, "password_hash")
+
+    def test_get_current_user_not_found_raises_exception(self) -> None:
+        service = CurrentUserService(uow=FakeUnitOfWork())
+
+        with pytest.raises(UserNotFoundException) as exc_info:
+            service.get_current_user(user_id=999)
+
+        assert exc_info.value.status_code == 401
+        assert exc_info.value.code == "unauthorized"
 
 class TestAuthEndpoint:
     def test_login_endpoint_success_returns_204_and_cookie(
@@ -322,3 +344,52 @@ class TestAuthEndpoint:
         response = auth_client.get("/api/v1/protected-test")
         assert response.status_code == 401
         assert response.json() == {"code": "unauthorized", "message": "Unauthorized"}
+
+    def test_me_endpoint_returns_authenticated_user_data(
+        self, auth_client: TestClient
+    ) -> None:
+        login_response = auth_client.post(
+            "/api/v1/auth/login",
+            json={
+                "email": "usuario.ativo@exemplo.com",
+                "password": "senha_secreta_123",
+            },
+        )
+        assert login_response.status_code == 204
+
+        response = auth_client.get("/api/v1/auth/me")
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "id": 7,
+            "name": "Marina Alves",
+            "email": "usuario.ativo@exemplo.com",
+        }
+        assert "password_hash" not in response.json()
+
+
+    def test_me_endpoint_without_cookie_returns_401(
+        self, auth_client: TestClient
+    ) -> None:
+        response = auth_client.get("/api/v1/auth/me")
+
+        assert response.status_code == 401
+        assert response.json() == {
+            "code": "unauthorized",
+            "message": "Unauthorized",
+        }
+
+
+    def test_me_endpoint_with_invalid_cookie_returns_401(
+        self, auth_client: TestClient
+    ) -> None:
+        settings = get_settings()
+        auth_client.cookies.set(settings.jwt_cookie_name, "invalid.jwt.token")
+
+        response = auth_client.get("/api/v1/auth/me")
+
+        assert response.status_code == 401
+        assert response.json() == {
+            "code": "unauthorized",
+            "message": "Unauthorized",
+        }
