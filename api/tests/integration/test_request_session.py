@@ -1,19 +1,16 @@
 from typing import Annotated
-from uuid import uuid4
 
 import pytest
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, select
+from sqlalchemy import Column, Integer, MetaData, String, Table, select
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.api.dependencies import get_session, get_uow
 from app.domain.uow import AbstractUnitOfWork
 from app.infrastructure import database
 
 
-URL_TEST = "postgresql+psycopg://usuario_teste:senha_secreta@localhost:5433/uow_db"
 metadata = MetaData()
 probe = Table(
     "request_session_probe",
@@ -24,9 +21,7 @@ probe = Table(
 
 
 @pytest.fixture
-def session_tracking(monkeypatch):
-    engine = create_engine(URL_TEST, connect_args={"connect_timeout": 5})
-    schema = f"test_request_session_{uuid4().hex}"
+def session_tracking(monkeypatch, db_session_factory):
     sessions = []
 
     class TrackingSession(Session):
@@ -38,30 +33,21 @@ def session_tracking(monkeypatch):
             self.rolled_back = True
             super().rollback()
 
-    try:
-        with engine.begin() as conn:
-            conn.execute(CreateSchema(schema))
-        try:
-            isolated = engine.execution_options(schema_translate_map={None: schema})
-            metadata.create_all(isolated)
-            factory = sessionmaker(bind=isolated, class_=TrackingSession)
+    # Additional lifecycle probe table, not the application schema. The latter
+    # has already been migrated by the shared fixture.
+    isolated = db_session_factory.kw["bind"]
+    metadata.create_all(isolated)
+    factory = sessionmaker(bind=isolated, class_=TrackingSession)
 
-            def tracked_factory():
-                session = factory()
-                session.closed_by_dependency = False
-                session.rolled_back = False
-                sessions.append(session)
-                return session
+    def tracked_factory():
+        session = factory()
+        session.closed_by_dependency = False
+        session.rolled_back = False
+        sessions.append(session)
+        return session
 
-            monkeypatch.setattr(
-                database, "get_session_factory", lambda: tracked_factory
-            )
-            yield sessions, factory
-        finally:
-            with engine.begin() as conn:
-                conn.execute(DropSchema(schema, cascade=True))
-    finally:
-        engine.dispose()
+    monkeypatch.setattr(database, "get_session_factory", lambda: tracked_factory)
+    yield sessions, factory
 
 
 @pytest.fixture
