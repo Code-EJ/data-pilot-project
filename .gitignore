@@ -8,3 +8,6 @@ web/.next/
 .codex
 .venv/
 
+
+# TypeScript incremental build cache
+*.tsbuildinfo

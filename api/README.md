@@ -87,3 +87,11 @@ docker compose -p data-pilot-test -f docker-compose.test.yml down -v
 ```
 
 Não use esse comando no projeto de desenvolvimento ou produção. O `-v` remove volumes do projeto Compose de teste.
+
+## CI
+
+A GitHub Actions executa as mesmas verificações em cada pull request: Ruff,
+migrations em PostgreSQL 17 vazio, comparação metadata/migrations (`alembic check`),
+testes da API, ESLint, TypeScript e build do Next.js. Além disso, há smoke test
+da stack Compose local em ambiente descartável. Não há deploy automático
+nem uso de credenciais de produção.
