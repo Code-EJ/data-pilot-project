@@ -16,9 +16,10 @@ A implementação respeita rigorosamente os princípios de Clean Architecture e 
 ## 3. Como Funciona (Context Manager)
 O UoW foi construído utilizando o protocolo de *Context Manager* do Python (`__enter__` e `__exit__`).
 
-1. Quando o bloco `with` é aberto, uma sessão de banco de dados é instanciada e injetada nos Repositórios (que compartilharão esta mesma sessão).
+1. Na API, a dependency `get_session` abre uma única sessão por requisição e a injeta no UoW. Quando o bloco `with` é aberto, os repositórios compartilham essa sessão; em chamadas fora da API, o UoW aceita uma factory e assume o fechamento.
 2. Se o fluxo ocorrer perfeitamente, a camada de serviço chama o `.commit()` no final.
 3. Se qualquer **Exceção** for levantada durante a execução, o método `__exit__` intercepta o erro e dispara o `.rollback()` automaticamente, impedindo gravações parciais no banco.
+4. Saída sem commit desfaz a transação pendente, sem confirmar nada implicitamente. O UoW não fecha a sessão emprestada; a dependency `get_session` sempre a fecha ao fim da requisição, fazendo rollback em caso de exceção.
 
 ## 4. Exemplo de Uso na Camada de Aplicação
 A camada de aplicação não deve conhecer o SQLAlchemy, ela apenas recebe a abstração do UoW injetada.
