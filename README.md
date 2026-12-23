@@ -31,9 +31,17 @@ Cada usuário tem uma conta própria e pode estar vinculado a várias **empresas
 
 ## Como rodar
 
-_A definir — projeto ainda em fase de setup inicial (código-fonte de `/web` e `/api` ainda não escrito)._
+No ambiente local, com Docker Compose:
 
-O objetivo é que `docker compose up` suba o ambiente completo (`web`, `api`, `db`, `backup` e proxy), sem passo manual além de copiar o `.env.example` e rodar o seed. Ver [ADR-0008](./docs/adr/0008-deploy-docker-compose-unificado.md) e [ADR-0015](./docs/adr/0015-uma-instancia-por-cliente.md).
+```bash
+docker compose up --build
+```
+
+A stack inicia o PostgreSQL 17, aplica `alembic upgrade head` pelo serviço `migrate`, sobe a API (http://localhost:8000/health), o front (http://localhost:3000/) e o worker esqueleto. Os serviços usam apenas credenciais fictícias de desenvolvimento e portas locais; o cookie sem Secure é exclusivo de HTTP local. Não é a configuração de produção.
+
+`docker compose down` encerra os serviços mantendo dados. Para validar uma instalação descartável do zero, use `docker compose down -v` (remove o volume local e os respectivos dados) antes de subir novamente. Não execute a opção `-v` em ambientes com dados que precisam ser preservados.
+
+Backup e proxy de produção ficam para os cards específicos do piloto.
 
 ## Contribuindo
 
