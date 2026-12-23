@@ -15,8 +15,12 @@ from app.infrastructure import database
 
 URL_TEST = "postgresql+psycopg://usuario_teste:senha_secreta@localhost:5433/uow_db"
 metadata = MetaData()
-probe = Table("request_session_probe", metadata,
-              Column("id", Integer, primary_key=True), Column("name", String, nullable=False))
+probe = Table(
+    "request_session_probe",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("name", String, nullable=False),
+)
 
 
 @pytest.fixture
@@ -49,7 +53,9 @@ def session_tracking(monkeypatch):
                 sessions.append(session)
                 return session
 
-            monkeypatch.setattr(database, "get_session_factory", lambda: tracked_factory)
+            monkeypatch.setattr(
+                database, "get_session_factory", lambda: tracked_factory
+            )
             yield sessions, factory
         finally:
             with engine.begin() as conn:
@@ -89,11 +95,22 @@ def client():
             uow.commit()
         return {"ok": True}
 
+    @app.post("/uow-no-commit")
+    def uow_no_commit(uow: Annotated[AbstractUnitOfWork, Depends(get_uow)]):
+        with uow:
+            uow.session.execute(probe.insert().values(id=1, name="not confirmed"))
+        with uow:
+            uow.session.execute(probe.insert().values(id=2, name="confirmed"))
+            uow.commit()
+        return {"ok": True}
+
     with TestClient(app) as client:
         yield client
 
 
-def test_single_session_per_request_closes_and_is_not_reused_between_requests(client, session_tracking):
+def test_single_session_per_request_closes_and_is_not_reused_between_requests(
+    client, session_tracking
+):
     sessions, _ = session_tracking
     assert client.get("/reuse").json() == {"reuse": True}
     assert client.get("/reuse").json() == {"reuse": True}
@@ -118,3 +135,10 @@ def test_dependency_never_commits_automatically(client, session_tracking):
     assert client.post("/no-commit").status_code == 200
     with factory() as session:
         assert session.execute(select(probe)).all() == []
+
+
+def test_uncommitted_uow_does_not_leak_into_next_uow(client, session_tracking):
+    _, factory = session_tracking
+    assert client.post("/uow-no-commit").status_code == 200
+    with factory() as session:
+        assert session.scalars(select(probe.c.name)).all() == ["confirmed"]
