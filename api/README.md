@@ -33,26 +33,65 @@ Para evitar exposição de dados sensíveis e facilitar o tratamento no front-en
 
 ## Ambiente local e testes
 
-No PowerShell, a partir da raiz do repositório, use Python 3.13:
+Use Python 3.13 (também usado no container da API), Docker Compose e um ambiente virtual.
+A partir da raiz do repositório:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r api/requirements-dev.txt
+./scripts/test-api.sh
+```
+
+O script inicia apenas o PostgreSQL de testes, aguarda o healthcheck e executa toda a suíte. Em PowerShell, a partir da raiz:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r api/requirements-dev.txt
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r api/requirements-dev.txt
+docker compose -p data-pilot-test -f docker-compose.test.yml up -d --wait db
 cd api
-..\.venv\Scripts\python.exe -m pytest tests --ignore=tests/integration
+$env:APP_ENV = "test"
+$env:DATABASE_URL = "postgresql+psycopg://usuario_teste:senha_secreta@localhost:5433/uow_db"
+python -m pytest tests
 ```
 
-`requirements.txt` contém as dependências da API; `requirements-dev.txt` inclui também o pytest, previsto na [ADR-0017](../docs/adr/0017-testes-e-ci.md).
+O PostgreSQL 17 de teste usa o nome de projeto Compose `data-pilot-test`, porta 5433 em loopback, usuário `usuario_teste` e banco `uow_db`, separados do PostgreSQL de desenvolvimento (porta 5432, volume `postgres_data`). São credenciais exclusivamente fictícias. O pytest rejeita URL ou ambiente não autorizados antes da coleta, sem exibir credenciais; se o banco não estiver rodando, os testes de integração falham em vez de serem ignorados. A URL de teste é usada por padrão na ausência de `DATABASE_URL`.
 
-O banco de desenvolvimento usa PostgreSQL 17, porta 5432 e o volume persistente `postgres_data`. Para iniciá-lo a partir da raiz do repositório, execute `docker compose up -d --wait db`.
+Para executar apenas os testes unitários e de API com fakes, sem iniciar o banco:
 
-Para executar também os testes de integração, use o Compose de testes em um projeto separado e rode a suíte completa, ainda no diretório `api`:
-
-```powershell
-docker compose -p projetopiloto-base03-test -f ../docker-compose.test.yml up -d --wait db
-..\.venv\Scripts\python.exe -m pytest tests
+```bash
+cd api
+python -m pytest tests --ignore=tests/integration
 ```
 
-Os testes de integração usam PostgreSQL 17, banco `uow_db` em `localhost:5433`, com o driver `psycopg` declarado nas dependências. A porta separada permite manter o banco de desenvolvimento ativo. O comando aguarda o healthcheck antes de retornar.
+Para verificar lint, no diretório `api`:
 
-Cada teste cria um schema exclusivo e o remove ao terminar. A cobertura inclui commit, rollback após `flush`, rollback por erro de integridade e saída sem commit. O projeto Compose separado evita reutilizar volumes de outra versão do PostgreSQL.
+```bash
+python -m ruff check .
+```
+
+### Fixtures de integração
+
+- `db_session_factory`: SQLAlchemy `sessionmaker` sobre schema aleatório, migrado com `alembic upgrade head` antes de cada teste; removido no teardown.
+- `db_session`: sessão SQLAlchemy desse schema.
+- `user`, `organization` e `membership`: dados fictícios persistidos, com IDs retornados.
+- `client`: TestClient HTTPS em processo, com dependency de sessão apontando para o mesmo schema; permite testar o login/cookie real.
+
+Não existe SQLite nesses testes. A aplicação de migrations e a separação por schema permitem usar commits reais de Unit of Work; nada de um teste aparece em outro. Use essas fixtures em testes novos de repository, service e endpoint. Nunca substitua as migrations por `metadata.create_all()` para modelar o schema de produto.
+
+Quando terminar, volte à raiz e encerre apenas a instância de teste:
+
+```bash
+docker compose -p data-pilot-test -f docker-compose.test.yml down -v
+```
+
+Não use esse comando no projeto de desenvolvimento ou produção. O `-v` remove volumes do projeto Compose de teste.
+
+## CI
+
+A GitHub Actions executa as mesmas verificações em cada pull request: Ruff,
+migrations em PostgreSQL 17 vazio, comparação metadata/migrations (`alembic check`),
+testes da API, ESLint, TypeScript e build do Next.js. Além disso, há smoke test
+da stack Compose local em ambiente descartável. Não há deploy automático
+nem uso de credenciais de produção.

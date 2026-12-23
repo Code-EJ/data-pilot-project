@@ -4,12 +4,9 @@ from unittest.mock import patch
 
 import jwt
 import pytest
-import sqlalchemy as sa
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
 from app.api.dependencies import current_user, get_uow
 from app.application.dtos.auth_dto import LoginRequestDTO
@@ -26,7 +23,6 @@ from app.infrastructure.config.settings import get_settings
 from app.infrastructure.repositories.in_memory_user_repository import (
     InMemoryUserRepository,
 )
-from app.infrastructure.uow import SqlAlchemyUnitOfWork
 from app.main import app
 from tests.fakes.uow_fake import FakeUnitOfWork
 
@@ -183,37 +179,6 @@ class TestLoginService:
 
         assert fake_uow.rollbacked is True
 
-    def test_sqlalchemy_uow_user_repository_integration(self, password_hash_test: str) -> None:
-        engine = create_engine("sqlite+pysqlite:///:memory:")
-        metadata = sa.MetaData()
-        users = sa.Table(
-            "users",
-            metadata,
-            sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
-            sa.Column("name", sa.Text, nullable=False),
-            sa.Column("email", sa.Text, nullable=False, unique=True),
-            sa.Column("password_hash", sa.Text, nullable=False),
-            sa.Column("created_at", sa.DateTime(timezone=True), nullable=True),
-        )
-        metadata.create_all(engine)
-
-        with engine.begin() as conn:
-            conn.execute(
-                users.insert().values(
-                    id=15,
-                    name="Usuário SQL",
-                    email="sql.user@exemplo.com",
-                    password_hash=password_hash_test,
-                )
-            )
-
-        session_factory = sessionmaker(bind=engine, expire_on_commit=False)
-        service = LoginService(uow=SqlAlchemyUnitOfWork(session_factory))
-        token = service.authenticate(
-            LoginRequestDTO(email="  SQL.USER@EXEMPLO.COM  ", password="senha_secreta_123")
-        )
-        assert decode_access_token(token) == 15
-        engine.dispose()
 
 
 class TestAuthEndpoint:

@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request:
+
+# Checks only, never deploy or write to the repository.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API / PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: uow_db
+          POSTGRES_USER: usuario_teste
+          POSTGRES_PASSWORD: senha_secreta
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U usuario_teste -d uow_db"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://usuario_teste:senha_secreta@localhost:5433/uow_db
+      JWT_SECRET: local-test-ci-only-no-production-secret
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            api/requirements.txt
+            api/requirements-dev.txt
+      - name: Install API dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Lint API
+        run: python -m ruff check .
+      - name: Migrate empty PostgreSQL database
+        run: |
+          python -c 'import os; from tests.db_safety import require_test_database; require_test_database(os.environ["DATABASE_URL"])'
+          python -m alembic upgrade head
+          python -m alembic check
+      - name: Test API against PostgreSQL
+        run: python -m pytest tests
+
+  web:
+    name: Web / lint, types and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Lint web
+        run: npm run lint
+      - name: Typecheck web
+        run: npm run typecheck
+      - name: Build web
+        run: npm run build
+
+  compose-smoke:
+    name: Clean local Compose smoke
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and start disposable stack
+        run: docker compose -p data-pilot-ci up --build -d --wait --wait-timeout 180
+      - name: Check endpoints and migration version
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8000/health
+          curl --fail --silent --show-error http://127.0.0.1:3000/ > /dev/null
+          test "$(docker compose -p data-pilot-ci exec -T db psql -U projetopiloto -d projetopiloto -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM alembic_version;')" -gt 0
+      - name: Show failed service logs
+        if: failure()
+        run: docker compose -p data-pilot-ci logs --no-color
+      - name: Tear down disposable stack
+        if: always()
+        run: docker compose -p data-pilot-ci down --volumes

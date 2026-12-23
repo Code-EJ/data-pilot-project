@@ -17,4 +17,17 @@ Não faz parte deste projeto:
 - Qualquer acesso a banco ou ORM
 - Regra de negócio (validação de formulário para feedback ao usuário é permitida; decisão de negócio não)
 
-Ainda não inicializado — próximo passo é rodar `create-next-app` aqui.
+
+## Verificações locais
+
+Use Node 22 (a mesma versão do container e da CI). A partir de `web`:
+
+```bash
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+```
+
+Use o lockfile versionado e não regenere dependências durante a CI.
+A CI executa essas verificações em cada pull request, sem deploy.
