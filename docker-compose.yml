@@ -22,7 +22,7 @@ services:
     environment:
       APP_ENV: development
       DATABASE_URL: postgresql+psycopg://projetopiloto:projetopiloto@db:5432/projetopiloto
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       JWT_SECRET: local-development-only-change-this-secret-key
     depends_on:
       db:
@@ -33,7 +33,7 @@ services:
     environment:
       APP_ENV: development
       DATABASE_URL: postgresql+psycopg://projetopiloto:projetopiloto@db:5432/projetopiloto
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
       JWT_SECRET: local-development-only-change-this-secret-key
       # Desenvolvimento local: HTTP em loopback. Produção exige HTTPS + Secure.
       JWT_COOKIE_SECURE: "false"
@@ -51,7 +51,10 @@ services:
       retries: 3
 
   web:
-    build: ./web
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_ORIGIN: ${NEXT_PUBLIC_API_ORIGIN:-}
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
