@@ -130,3 +130,11 @@ Como `settings.jwt_cookie_secure` assume `True` por padrão, clientes HTTP em co
 
 - **Positivas:** Proteção contra XSS (`HttpOnly`), neutralização de enumeração por tempo/mensagem, compatibilidade nativa com `current_user` (`BASE-05`) e `domain_exception_handler` (`BASE-04`), e alta testabilidade sem banco externo.
 - **Trade-offs aceitos:** Sem lista de revogação no servidor durante a janela de 8 horas e necessidade de `JWT_COOKIE_SECURE=false` quando executado localmente sobre HTTP sem proxy TLS.
+
+## 7. Complemento da Sprint 2 — cadastro, perfil e logout
+
+- AUTH-01: o repositório cria a conta com e-mail normalizado e devolve o ID gerado pelo PostgreSQL, sem possuir o commit. A constraint global `uq_users_email` resolve concorrência entre inserções normalizadas; somente essa violação é traduzida para conflito `409`. O UoW desfaz toda a transação em erro.
+- AUTH-02: cadastro cria conta pública e retorna `201` com `id/name/email`, sem iniciar sessão. O fluxo web pode encadear o login. O limite de senha é de 8 caracteres no cadastro e, para ambos os formulários, no máximo 72 bytes UTF-8 (bcrypt não pode truncar a senha); caracteres NUL são inválidos. Espaços de senha são preservados.
+- AUTH-04: logout expira o mesmo cookie, com `204` idempotente mesmo se a sessão for inválida/expirada. Sem cookie enviado, a saída é um no-op. Trata-se somente de remoção local do cookie; não há lista de revogação.
+- AUTH-05: perfil exige cookie válido e conta existente, retorna `id/name/email`. O enriquecimento por empresas pertence a ORG-03 (Sprint 3).
+- Em produção, `JWT_COOKIE_SECURE` é obrigatório e SameSite deve ser Lax ou Strict. HTTP sem Secure é permitido exclusivamente em ambiente não produtivo.
