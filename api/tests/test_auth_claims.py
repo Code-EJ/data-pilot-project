@@ -31,6 +31,7 @@ def protected_client():
         pytest.param("sub", "", id="sub-empty"),
         pytest.param("sub", "abc", id="sub-nonnumeric"),
         pytest.param("sub", "0", id="sub-zero"),
+        pytest.param("sub", "9223372036854775808", id="sub-bigint-overflow"),
         pytest.param("sub", "-1", id="sub-negative"),
         pytest.param("sub", "1.5", id="sub-fraction"),
         pytest.param("sub", " 1", id="sub-whitespace"),

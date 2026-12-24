@@ -20,7 +20,14 @@ class LoginService:
             simulate_password_verification()
             raise InvalidCredentialsException()
 
-        if not verify_password(dto.password, user.password_hash):
+        try:
+            verified = verify_password(dto.password, user.password_hash)
+        except ValueError:
+            # Um hash legado inválido não deve revelar a existência da conta.
+            simulate_password_verification()
+            raise InvalidCredentialsException() from None
+
+        if not verified:
             raise InvalidCredentialsException()
 
         return create_access_token(user.id)
