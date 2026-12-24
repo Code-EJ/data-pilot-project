@@ -36,9 +36,16 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def reject_default_jwt_secret_in_production(self) -> "Settings":
-        if self.app_env == "production" and self.jwt_secret.startswith("local-development-only"):
-            raise ValueError("JWT_SECRET precisa ser definido em produção.")
+    def validate_session_settings(self) -> "Settings":
+        if self.app_env == "production":
+            if self.jwt_secret.startswith("local-development-only"):
+                raise ValueError("JWT_SECRET precisa ser definido em produção.")
+            if not self.jwt_cookie_secure:
+                raise ValueError("JWT_COOKIE_SECURE precisa ser true em produção.")
+            if self.jwt_cookie_samesite == "none":
+                raise ValueError("A sessão de produção exige SameSite Lax ou Strict.")
+        if self.jwt_cookie_samesite == "none" and not self.jwt_cookie_secure:
+            raise ValueError("Cookies SameSite=None exigem Secure.")
         return self
 
 

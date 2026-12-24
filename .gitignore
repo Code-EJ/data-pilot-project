@@ -11,3 +11,7 @@ web/.next/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# Local frontend environment configuration (only the public example is versioned).
+web/**/.env*
+!web/**/.env.example

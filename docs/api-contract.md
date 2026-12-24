@@ -91,12 +91,21 @@ Query: `?page=1&page_size=25` (padrão 25, máximo 100).
 
 | | Método | Rota | Descrição |
 |---|---|---|---|
-| 🔓 | `POST` | `/auth/register` | Cria a conta. Corpo: `name`, `email`, `password`. `409` se o e-mail já existe. |
-| 🔓 | `POST` | `/auth/login` | Valida credenciais e devolve o cookie de sessão. `401` genérico em falha — não distinguir "e-mail não existe" de "senha errada". |
-| 🔑 | `POST` | `/auth/logout` | Limpa o cookie. Não invalida o token no servidor (não há lista de revogação, [ADR-0006](./adr/0006-autenticacao-jwt-fastapi.md)). |
-| 🔑 | `GET` | `/auth/me` | Dados da pessoa **e a lista de empresas com o papel em cada uma**. É o que monta a tela "Suas empresas". |
+| 🔓 | `POST` | `/auth/register` | Cria a conta. Corpo: `name`, `email`, `password`. `201` com dados públicos; `409` se o e-mail já existe. |
+| 🔓 | `POST` | `/auth/login` | Valida credenciais e devolve o cookie de sessão com `204`. `401` genérico em falha — não distinguir "e-mail não existe" de "senha errada". |
+| 🔑 | `POST` | `/auth/logout` | Limpa o cookie com `204`, inclusive se a sessão já expirou. Não invalida o token no servidor (não há lista de revogação, [ADR-0006](./adr/0006-autenticacao-jwt-fastapi.md)). |
+| 🔑 | `GET` | `/auth/me` | Sprint 2: dados públicos da pessoa. ORG-03 (Sprint 3): lista de empresas com o papel em cada uma. |
 
-**Resposta de `/auth/me`:**
+### Contrato implementado — Sprint 2
+
+- Cadastro `201`: `{"id": 7, "name": "Marina Alves", "email": "marina@example.com"}`. Não cria sessão; o cliente pode chamar login separadamente após sucesso.
+- Login `204`: apenas cookie `httpOnly` com TTL de 8h. Logout `204` sem corpo: expira o mesmo cookie com nome, path, domínio implícito, Secure, HttpOnly e SameSite compatíveis. Cookie presente porém inválido ou expirado também é removido; sem cookie a saída é um no-op. Nenhum dado protegido é retornado. O navegador não lê o token.
+- Perfil `200`: os mesmos campos públicos de cadastro (`id`, `name`, `email`), nunca hash ou token. `401` se sessão ausente/inválida ou a conta não existir. Não exige empresa ativa.
+- `name`: após aparar espaços externos, de 1 a 120 caracteres. E-mail validado e normalizado com trim/minúsculas, máximo 254 caracteres. Senha de cadastro: mínimo 8 caracteres, não vazia no login, máximo 72 bytes em UTF-8 por limite do bcrypt e sem NUL. A senha não é aparada nem normalizada.
+- Validação: `422` com envelope e mapa `fields`. Conflito de e-mail: `409 {"code":"conflict","message":"Este e-mail já está cadastrado."}`. Credenciais incorretas: `401 {"code":"unauthorized","message":"Credenciais inválidas"}`.
+- OpenAPI: DTOs e respostas de autenticação implementados em FastAPI; o schema de desenvolvimento pode ser exportado via `app.openapi()`.
+
+**Extensão planejada de `/auth/me` para ORG-03 (Sprint 3; ainda não implementada):**
 
 ```json
 {

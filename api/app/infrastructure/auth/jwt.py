@@ -41,7 +41,7 @@ def decode_access_token(token: str) -> int:
         user_id = int(subject)
     except ValueError as exc:
         raise jwt.InvalidTokenError("Invalid user id") from exc
-    if user_id <= 0:
+    if not 0 < user_id <= 2**63 - 1:
         raise jwt.InvalidTokenError("Invalid user id")
 
     return user_id
