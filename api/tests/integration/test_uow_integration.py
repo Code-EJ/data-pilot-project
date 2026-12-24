@@ -1,86 +1,62 @@
-from uuid import uuid4
-
 import pytest
-from sqlalchemy import Column, Integer, String, create_engine, select
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import declarative_base, sessionmaker
-from sqlalchemy.schema import CreateSchema, DropSchema
 
 from app.infrastructure.uow import SqlAlchemyUnitOfWork
 
 
-Base = declarative_base()
-
-
-class Empresa(Base):
-    __tablename__ = "empresas"
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    nome = Column(String, nullable=False)
-
-
-URL_DO_BANCO = "postgresql+psycopg://usuario_teste:senha_secreta@localhost:5433/uow_db"
-
-
-@pytest.fixture
-def session_factory():
-    engine = create_engine(URL_DO_BANCO, connect_args={"connect_timeout": 5})
-    schema = f"test_uow_{uuid4().hex}"
-    try:
-        with engine.begin() as connection:
-            connection.execute(CreateSchema(schema))
-        try:
-            isolated_engine = engine.execution_options(schema_translate_map={None: schema})
-            Base.metadata.create_all(isolated_engine)
-            yield sessionmaker(bind=isolated_engine)
-        finally:
-            with engine.begin() as connection:
-                connection.execute(DropSchema(schema, cascade=True))
-    finally:
-        engine.dispose()
+def add_user(session, name, email):
+    return session.execute(
+        text(
+            "INSERT INTO users(name, email, password_hash) "
+            "VALUES (:name, :email, 'not-a-real-hash') RETURNING id"
+        ),
+        {"name": name, "email": email},
+    ).scalar_one()
 
 
 def nomes_persistidos(session_factory):
     # Outra sessão confirma o estado persistido, fora da transação do caso de uso.
     with session_factory() as session:
-        return session.scalars(select(Empresa.nome).order_by(Empresa.id)).all()
+        return session.scalars(text("SELECT name FROM users ORDER BY id")).all()
 
 
-def test_commit_persiste_todas_as_gravacoes(session_factory):
-    with SqlAlchemyUnitOfWork(session_factory) as uow:
-        uow.session.add(Empresa(nome="Primeira empresa"))
-        uow.session.flush()
-        uow.session.add(Empresa(nome="Segunda empresa"))
+def test_commit_persiste_todas_as_gravacoes(db_session_factory):
+    with SqlAlchemyUnitOfWork(db_session_factory) as uow:
+        add_user(uow.session, "Primeira pessoa", "first@example.com")
+        add_user(uow.session, "Segunda pessoa", "second@example.com")
         uow.commit()
 
-    assert nomes_persistidos(session_factory) == ["Primeira empresa", "Segunda empresa"]
+    assert nomes_persistidos(db_session_factory) == ["Primeira pessoa", "Segunda pessoa"]
 
 
-def test_erro_desfaz_gravacoes_ja_enviadas_ao_banco(session_factory):
+def test_erro_desfaz_gravacoes_ja_enviadas_ao_banco(db_session_factory):
     with pytest.raises(RuntimeError, match="Falha no caso de uso"):
-        with SqlAlchemyUnitOfWork(session_factory) as uow:
-            uow.session.add(Empresa(nome="Primeira empresa"))
-            uow.session.flush()
-            uow.session.add(Empresa(nome="Segunda empresa"))
-            uow.session.flush()
+        with SqlAlchemyUnitOfWork(db_session_factory) as uow:
+            user_id = add_user(uow.session, "Primeira pessoa", "first@example.com")
+            uow.session.execute(
+                text("INSERT INTO organizations(name, created_by) VALUES ('Empresa', :user_id)"),
+                {"user_id": user_id},
+            )
             raise RuntimeError("Falha no caso de uso")
 
-    assert nomes_persistidos(session_factory) == []
+    assert nomes_persistidos(db_session_factory) == []
+    with db_session_factory() as session:
+        assert session.scalar(text("SELECT count(*) FROM organizations")) == 0
 
 
-def test_erro_de_integridade_desfaz_gravacao_anterior(session_factory):
+def test_erro_de_integridade_desfaz_gravacao_anterior(db_session_factory):
     with pytest.raises(IntegrityError):
-        with SqlAlchemyUnitOfWork(session_factory) as uow:
-            uow.session.add(Empresa(nome="Empresa válida"))
-            uow.session.flush()
-            uow.session.add(Empresa(nome=None))
+        with SqlAlchemyUnitOfWork(db_session_factory) as uow:
+            add_user(uow.session, "Pessoa válida", "first@example.com")
+            add_user(uow.session, "Pessoa duplicada", "first@example.com")
             uow.commit()
 
-    assert nomes_persistidos(session_factory) == []
+    assert nomes_persistidos(db_session_factory) == []
 
 
-def test_saida_sem_commit_nao_persiste_gravacoes(session_factory):
-    with SqlAlchemyUnitOfWork(session_factory) as uow:
-        uow.session.add(Empresa(nome="Empresa não confirmada"))
-        uow.session.flush()
+def test_saida_sem_commit_nao_persiste_gravacoes(db_session_factory):
+    with SqlAlchemyUnitOfWork(db_session_factory) as uow:
+        add_user(uow.session, "Pessoa não confirmada", "first@example.com")
 
-    assert nomes_persistidos(session_factory) == []
+    assert nomes_persistidos(db_session_factory) == []

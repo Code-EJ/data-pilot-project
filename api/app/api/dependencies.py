@@ -9,7 +9,7 @@ from app.application.services.login_service import LoginService
 from app.domain.uow import AbstractUnitOfWork
 from app.infrastructure.auth.jwt import decode_access_token
 from app.infrastructure.config.settings import get_settings
-from app.infrastructure.database import get_session_factory
+from app.infrastructure.database import Session, get_session
 from app.infrastructure.repositories.in_memory_health_repository import (
     InMemoryHealthRepository,
 )
@@ -22,8 +22,10 @@ def get_health_service() -> HealthService:
     return HealthService(repository=repository)
 
 
-def get_uow() -> AbstractUnitOfWork:
-    return SqlAlchemyUnitOfWork(get_session_factory())
+def get_uow(
+    session: Annotated[Session, Depends(get_session)],
+) -> AbstractUnitOfWork:
+    return SqlAlchemyUnitOfWork(session=session)
 
 
 def get_login_service(
